@@ -14,6 +14,18 @@ export interface Recommendation {
   reason: string
 }
 
+export interface ImpactNote {
+  title: string
+  reason: string
+}
+
+export interface Impact {
+  traffic_disruption: string
+  lane_closure_risk: string
+  safety_risk: string
+  notes: ImpactNote[]
+}
+
 export interface AnalysisResult {
   score: number
   severity: string
@@ -24,6 +36,7 @@ export interface AnalysisResult {
     patch: number
   }
   recommendations: Recommendation[]
+  impact: Impact | null
   model_version: string
 }
 

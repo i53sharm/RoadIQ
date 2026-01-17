@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import ImageOverlay from '../components/ImageOverlay'
 import ScoreCard from '../components/ScoreCard'
 import Recommendations from '../components/Recommendations'
+import ImpactAnalysis from '../components/ImpactAnalysis'
 import { imagesApi } from '../api/images'
 
 export default function Analysis() {
@@ -69,6 +70,7 @@ export default function Analysis() {
           <div className="space-y-6">
             <ScoreCard result={data.result} />
             <Recommendations recommendations={data.result.recommendations} />
+            <ImpactAnalysis impact={data.result.impact} />
           </div>
         </div>
       </div>
