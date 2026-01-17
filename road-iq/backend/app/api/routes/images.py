@@ -12,11 +12,12 @@ from app.models.detection import Detection
 from app.models.analysis import AnalysisResult
 from app.models.road import Road
 from app.schemas.image import ImageResponse, ImageListResponse, ImageListItem, DetectionSchema
-from app.schemas.analysis import AnalysisResponse, RecommendationSchema
+from app.schemas.analysis import AnalysisResponse, RecommendationSchema, ImpactSchema, ImpactNoteSchema
 from app.services.storage import StorageService
 from app.services.inference import InferenceService
 from app.services.scoring import ScoringService
 from app.services.recommendations import RecommendationsService
+from app.services.impact import ImpactService
 from app.core.logging import logger
 
 router = APIRouter()
@@ -99,6 +100,17 @@ async def analyze_image(
             score_result["damage_ratio"],
         )
         
+        # Compute impact
+        impact = ImpactService.compute_impact(
+            severity=score_result["severity"],
+            score=score_result["score"],
+            pothole_count=score_result["counts"]["pothole"],
+            crack_count=score_result["counts"]["crack"],
+            lane_fade_count=score_result["counts"]["lane_fade"],
+            patch_count=score_result["counts"]["patch"],
+            damage_ratio=score_result["damage_ratio"],
+        )
+        
         # Create analysis result
         analysis = AnalysisResult(
             image_id=image.id,
@@ -109,6 +121,7 @@ async def analyze_image(
             patch_count=score_result["counts"]["patch"],
             severity=score_result["severity"],
             recommendations=[{"title": r.title, "reason": r.reason} for r in recommendations],
+            impact=impact,
             model_version="yolov8n-roads-v0",
         )
         db.add(analysis)
@@ -127,6 +140,16 @@ async def analyze_image(
             for d in detections
         ]
         
+        # Build impact schema if present
+        impact_schema = None
+        if analysis.impact:
+            impact_schema = ImpactSchema(
+                traffic_disruption=analysis.impact["traffic_disruption"],
+                lane_closure_risk=analysis.impact["lane_closure_risk"],
+                safety_risk=analysis.impact["safety_risk"],
+                notes=[ImpactNoteSchema(**note) for note in analysis.impact["notes"]],
+            )
+        
         analysis_response = AnalysisResponse(
             score=analysis.score,
             severity=analysis.severity,
@@ -137,6 +160,7 @@ async def analyze_image(
                 "patch": analysis.patch_count,
             },
             recommendations=[RecommendationSchema(**r) for r in analysis.recommendations],
+            impact=impact_schema,
             model_version=analysis.model_version or "unknown",
         )
         
@@ -215,6 +239,16 @@ async def get_image(image_id: UUID, db: Session = Depends(get_db)):
         for d in detections
     ]
     
+    # Build impact schema if present
+    impact_schema = None
+    if analysis.impact:
+        impact_schema = ImpactSchema(
+            traffic_disruption=analysis.impact["traffic_disruption"],
+            lane_closure_risk=analysis.impact["lane_closure_risk"],
+            safety_risk=analysis.impact["safety_risk"],
+            notes=[ImpactNoteSchema(**note) for note in analysis.impact["notes"]],
+        )
+    
     analysis_response = AnalysisResponse(
         score=analysis.score,
         severity=analysis.severity,
@@ -225,6 +259,7 @@ async def get_image(image_id: UUID, db: Session = Depends(get_db)):
             "patch": analysis.patch_count,
         },
         recommendations=[RecommendationSchema(**r) for r in analysis.recommendations],
+        impact=impact_schema,
         model_version=analysis.model_version or "unknown",
     )
     
