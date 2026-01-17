@@ -34,6 +34,8 @@ You need a dataset with road damage images and annotations. Here are your option
 3. Download in YOLOv8 format
 4. Extract to `backend/datasets/road_damage_yolo/`
 
+**⚠️ Note:** If you're a collaborator, the dataset may already be prepared. Check with the team or see `DATASET_SETUP.md` for instructions on getting the existing dataset.
+
 ### Option C: Use Kaggle
 
 1. Go to https://www.kaggle.com/datasets
