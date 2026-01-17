@@ -1,0 +1,39 @@
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from typing import List
+from pathlib import Path
+import json
+
+# Get the project root (two levels up from this file: backend/app/core/config.py)
+PROJECT_ROOT = Path(__file__).parent.parent.parent.parent
+ENV_FILE = PROJECT_ROOT / ".env"
+
+
+class Settings(BaseSettings):
+    DATABASE_URL: str = "postgresql+psycopg://vishalm@localhost:5432/road_iq"
+    UPLOAD_DIR: str = "./backend/data/uploads"
+    MODEL_PATH: str = "./backend/models/yolov8.pt"
+    # Store as string to avoid Pydantic's automatic JSON parsing
+    CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3000"
+    CONF_THRESHOLD: float = 0.25
+
+    model_config = SettingsConfigDict(
+        env_file=str(ENV_FILE) if ENV_FILE.exists() else ".env",
+        env_file_encoding="utf-8",
+        case_sensitive=True,
+    )
+
+    def get_cors_origins(self) -> List[str]:
+        """Parse CORS_ORIGINS string into a list."""
+        if not self.CORS_ORIGINS:
+            return ["http://localhost:5173", "http://localhost:3000"]
+        # Try JSON first
+        if self.CORS_ORIGINS.strip().startswith("[") and self.CORS_ORIGINS.strip().endswith("]"):
+            try:
+                return json.loads(self.CORS_ORIGINS)
+            except json.JSONDecodeError:
+                pass
+        # Otherwise split by comma
+        return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+
+
+settings = Settings()

@@ -1,0 +1,256 @@
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Query
+from fastapi.responses import FileResponse, StreamingResponse
+from sqlalchemy.orm import Session
+from sqlalchemy import desc
+from typing import Optional, List
+from uuid import UUID
+import io
+
+from app.core.database import get_db
+from app.models.image import RoadImage
+from app.models.detection import Detection
+from app.models.analysis import AnalysisResult
+from app.models.road import Road
+from app.schemas.image import ImageResponse, ImageListResponse, ImageListItem, DetectionSchema
+from app.schemas.analysis import AnalysisResponse, RecommendationSchema
+from app.services.storage import StorageService
+from app.services.inference import InferenceService
+from app.services.scoring import ScoringService
+from app.services.recommendations import RecommendationsService
+from app.core.logging import logger
+
+router = APIRouter()
+
+
+@router.post("/analyze-image", response_model=ImageResponse)
+async def analyze_image(
+    file: UploadFile = File(...),
+    lat: Optional[float] = Form(None),
+    lon: Optional[float] = Form(None),
+    road_name: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+):
+    """Upload and analyze a road image."""
+    # Check model availability
+    inference_service = InferenceService.get_instance()
+    if not inference_service.is_model_available():
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error": "Model not available",
+                "message": inference_service.get_model_error() or "Model not loaded. Please check MODEL_PATH configuration."
+            }
+        )
+
+    # Read file content
+    file_content = await file.read()
+    
+    # Save image
+    image_path, width, height = StorageService.save_image(file_content, file.filename)
+    
+    # Create or get road
+    road = None
+    if road_name:
+        road = db.query(Road).filter(Road.name == road_name).first()
+        if not road:
+            road = Road(name=road_name, lat=lat, lon=lon)
+            db.add(road)
+            db.flush()
+    
+    # Create image record
+    image = RoadImage(
+        road_id=road.id if road else None,
+        image_path=image_path,
+        original_filename=file.filename,
+        lat=lat,
+        lon=lon,
+        width=width,
+        height=height,
+    )
+    db.add(image)
+    db.flush()
+    
+    try:
+        # Run inference
+        detections_raw = inference_service.run_inference(image_path)
+        
+        # Create detection records
+        detections = []
+        for det in detections_raw:
+            detection = Detection(
+                image_id=image.id,
+                label=det.label,
+                confidence=det.confidence,
+                x1=det.x1,
+                y1=det.y1,
+                x2=det.x2,
+                y2=det.y2,
+            )
+            db.add(detection)
+            detections.append(detection)
+        db.flush()
+        
+        # Compute score
+        score_result = ScoringService.compute_score(detections_raw, width, height)
+        
+        # Generate recommendations
+        recommendations = RecommendationsService.generate_recommendations(
+            score_result["counts"],
+            score_result["score"],
+            score_result["damage_ratio"],
+        )
+        
+        # Create analysis result
+        analysis = AnalysisResult(
+            image_id=image.id,
+            score=score_result["score"],
+            pothole_count=score_result["counts"]["pothole"],
+            crack_count=score_result["counts"]["crack"],
+            lane_fade_count=score_result["counts"]["lane_fade"],
+            patch_count=score_result["counts"]["patch"],
+            severity=score_result["severity"],
+            recommendations=[{"title": r.title, "reason": r.reason} for r in recommendations],
+            model_version="yolov8n-roads-v0",
+        )
+        db.add(analysis)
+        db.commit()
+        
+        # Build response
+        detection_schemas = [
+            DetectionSchema(
+                label=d.label,
+                confidence=d.confidence,
+                x1=d.x1,
+                y1=d.y1,
+                x2=d.x2,
+                y2=d.y2,
+            )
+            for d in detections
+        ]
+        
+        analysis_response = AnalysisResponse(
+            score=analysis.score,
+            severity=analysis.severity,
+            counts={
+                "pothole": analysis.pothole_count,
+                "crack": analysis.crack_count,
+                "lane_fade": analysis.lane_fade_count,
+                "patch": analysis.patch_count,
+            },
+            recommendations=[RecommendationSchema(**r) for r in analysis.recommendations],
+            model_version=analysis.model_version or "unknown",
+        )
+        
+        return ImageResponse(
+            image_id=image.id,
+            image_url=f"/api/images/{image.id}/file",
+            width=width,
+            height=height,
+            detections=detection_schemas,
+            result=analysis_response,
+        )
+        
+    except Exception as e:
+        db.rollback()
+        logger.error(f"Error during analysis: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Analysis failed: {str(e)}")
+
+
+@router.get("/images", response_model=ImageListResponse)
+async def list_images(
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    severity: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+):
+    """List analyzed images."""
+    query = db.query(RoadImage).join(AnalysisResult, RoadImage.id == AnalysisResult.image_id)
+    
+    if severity:
+        query = query.filter(AnalysisResult.severity == severity)
+    
+    total = query.count()
+    
+    images = query.order_by(desc(RoadImage.uploaded_at)).offset(offset).limit(limit).all()
+    
+    items = []
+    for img in images:
+        analysis = img.analysis_result
+        items.append(
+            ImageListItem(
+                id=img.id,
+                original_filename=img.original_filename,
+                uploaded_at=img.uploaded_at,
+                lat=img.lat,
+                lon=img.lon,
+                score=analysis.score if analysis else None,
+                severity=analysis.severity if analysis else None,
+            )
+        )
+    
+    return ImageListResponse(images=items, total=total, limit=limit, offset=offset)
+
+
+@router.get("/images/{image_id}", response_model=ImageResponse)
+async def get_image(image_id: UUID, db: Session = Depends(get_db)):
+    """Get analysis details for an image."""
+    image = db.query(RoadImage).filter(RoadImage.id == image_id).first()
+    if not image:
+        raise HTTPException(status_code=404, detail="Image not found")
+    
+    analysis = image.analysis_result
+    if not analysis:
+        raise HTTPException(status_code=404, detail="Analysis not found")
+    
+    detections = image.detections
+    
+    detection_schemas = [
+        DetectionSchema(
+            label=d.label,
+            confidence=d.confidence,
+            x1=d.x1,
+            y1=d.y1,
+            x2=d.x2,
+            y2=d.y2,
+        )
+        for d in detections
+    ]
+    
+    analysis_response = AnalysisResponse(
+        score=analysis.score,
+        severity=analysis.severity,
+        counts={
+            "pothole": analysis.pothole_count,
+            "crack": analysis.crack_count,
+            "lane_fade": analysis.lane_fade_count,
+            "patch": analysis.patch_count,
+        },
+        recommendations=[RecommendationSchema(**r) for r in analysis.recommendations],
+        model_version=analysis.model_version or "unknown",
+    )
+    
+    return ImageResponse(
+        image_id=image.id,
+        image_url=f"/api/images/{image.id}/file",
+        width=image.width,
+        height=image.height,
+        detections=detection_schemas,
+        result=analysis_response,
+    )
+
+
+@router.get("/images/{image_id}/file")
+async def get_image_file(image_id: UUID, db: Session = Depends(get_db)):
+    """Get image file bytes."""
+    image = db.query(RoadImage).filter(RoadImage.id == image_id).first()
+    if not image:
+        raise HTTPException(status_code=404, detail="Image not found")
+    
+    try:
+        image_bytes = StorageService.read_image_bytes(image.image_path)
+        return StreamingResponse(
+            io.BytesIO(image_bytes),
+            media_type="image/jpeg",
+        )
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Image file not found")
