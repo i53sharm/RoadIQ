@@ -54,6 +54,12 @@ class InferenceService:
 
     def _load_model(self):
         """Load YOLOv8 model."""
+        # Check if mock mode is enabled
+        if settings.USE_MOCK_INFERENCE:
+            self._model_loaded = True
+            logger.info("Mock inference mode enabled - using sample detections")
+            return
+        
         model_path = Path(settings.MODEL_PATH)
         
         if not model_path.exists():
@@ -94,6 +100,10 @@ class InferenceService:
             raise RuntimeError(
                 self._model_error or "Model not loaded. Please check MODEL_PATH configuration."
             )
+
+        # Mock mode: return sample detections for testing
+        if settings.USE_MOCK_INFERENCE:
+            return self._get_mock_detections(image_path)
 
         try:
             # Run inference
@@ -136,6 +146,40 @@ class InferenceService:
         except Exception as e:
             logger.error(f"Inference error: {str(e)}")
             raise RuntimeError(f"Inference failed: {str(e)}")
+    
+    def _get_mock_detections(self, image_path: str) -> List[Detection]:
+        """Generate mock detections for testing when model is not available."""
+        from PIL import Image
+        
+        # Get image dimensions
+        try:
+            img = Image.open(image_path)
+            width, height = img.size
+        except:
+            width, height = 640, 480
+        
+        # Generate sample detections (simulating a pothole in the center)
+        detections = [
+            Detection(
+                label="pothole",
+                confidence=0.85,
+                x1=width * 0.3,
+                y1=height * 0.4,
+                x2=width * 0.6,
+                y2=height * 0.7,
+            ),
+            Detection(
+                label="crack",
+                confidence=0.72,
+                x1=width * 0.1,
+                y1=height * 0.5,
+                x2=width * 0.25,
+                y2=height * 0.8,
+            ),
+        ]
+        
+        logger.info(f"Mock inference: {len(detections)} sample detections generated")
+        return detections
 
     def _map_label(self, raw_label: str) -> str:
         """Map raw model label to standard label."""

@@ -19,6 +19,7 @@ class RoadImage(Base):
     uploaded_at = Column(DateTime, default=datetime.utcnow)
     width = Column("width", Double, nullable=True)
     height = Column("height", Double, nullable=True)
+    source = Column(String, nullable=True, default="upload")  # "upload" or "streetview"
 
     road = relationship("Road", back_populates="images")
     detections = relationship("Detection", back_populates="image", cascade="all, delete-orphan")

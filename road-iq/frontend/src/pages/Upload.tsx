@@ -59,7 +59,9 @@ export default function Upload() {
             <p className="text-sm">
               {analyzeMutation.error instanceof Error
                 ? analyzeMutation.error.message
-                : 'Failed to analyze image'}
+                : typeof analyzeMutation.error === 'string'
+                ? analyzeMutation.error
+                : JSON.stringify(analyzeMutation.error)}
             </p>
           </div>
         )}

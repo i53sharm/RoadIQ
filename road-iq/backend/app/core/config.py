@@ -15,6 +15,10 @@ class Settings(BaseSettings):
     # Store as string to avoid Pydantic's automatic JSON parsing
     CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3000"
     CONF_THRESHOLD: float = 0.25
+    GOOGLE_MAPS_API_KEY: str = ""
+    STREETVIEW_IMAGE_WIDTH: int = 640
+    STREETVIEW_IMAGE_HEIGHT: int = 640
+    USE_MOCK_INFERENCE: bool = False  # Set to True to use mock detections for testing
 
     model_config = SettingsConfigDict(
         env_file=str(ENV_FILE) if ENV_FILE.exists() else ".env",

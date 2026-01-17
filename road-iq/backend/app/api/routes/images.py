@@ -34,12 +34,10 @@ async def analyze_image(
     # Check model availability
     inference_service = InferenceService.get_instance()
     if not inference_service.is_model_available():
+        error_msg = inference_service.get_model_error() or "Model not loaded. Please check MODEL_PATH configuration."
         raise HTTPException(
             status_code=503,
-            detail={
-                "error": "Model not available",
-                "message": inference_service.get_model_error() or "Model not loaded. Please check MODEL_PATH configuration."
-            }
+            detail=f"Model not available: {error_msg}"
         )
 
     # Read file content
@@ -66,6 +64,7 @@ async def analyze_image(
         lon=lon,
         width=width,
         height=height,
+        source="upload",
     )
     db.add(image)
     db.flush()

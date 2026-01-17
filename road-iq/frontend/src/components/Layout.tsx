@@ -12,6 +12,7 @@ export default function Layout({ children }: LayoutProps) {
     { path: '/', label: 'Upload' },
     { path: '/dashboard', label: 'Dashboard' },
     { path: '/map', label: 'Map' },
+    { path: '/streetview', label: 'Street View' },
   ]
 
   return (
