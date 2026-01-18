@@ -53,6 +53,15 @@ def fetch_streetview_image(
             detail="Google Maps API key not configured. Please set GOOGLE_MAPS_API_KEY in environment variables."
         )
     
+    # Check usage limits before making API call
+    from app.services.usage_tracker import UsageTracker
+    can_call, warning = UsageTracker.can_make_call()
+    if not can_call:
+        raise HTTPException(
+            status_code=429,
+            detail=warning or "Monthly API limit reached. Please wait until next month."
+        )
+    
     # Construct Street View Static API URL
     base_url = "https://maps.googleapis.com/maps/api/streetview"
     params = {
@@ -80,6 +89,10 @@ def fetch_streetview_image(
                 status_code=404,
                 detail=f"Street View image not available: {error_msg}"
             )
+        
+        # Record API call usage (only if successful)
+        from app.services.usage_tracker import UsageTracker
+        UsageTracker.record_call("streetview")
         
         return response.content
         
@@ -168,14 +181,14 @@ async def analyze_streetview(
             score_result["damage_ratio"],
         )
         
-        # Compute impact
+        # Compute impact (only pothole and crack are detected)
         impact = ImpactService.compute_impact(
             severity=score_result["severity"],
             score=score_result["score"],
             pothole_count=score_result["counts"]["pothole"],
             crack_count=score_result["counts"]["crack"],
-            lane_fade_count=score_result["counts"]["lane_fade"],
-            patch_count=score_result["counts"]["patch"],
+            lane_fade_count=0,  # Not trained
+            patch_count=0,  # Not trained
             damage_ratio=score_result["damage_ratio"],
         )
         
@@ -185,8 +198,8 @@ async def analyze_streetview(
             score=score_result["score"],
             pothole_count=score_result["counts"]["pothole"],
             crack_count=score_result["counts"]["crack"],
-            lane_fade_count=score_result["counts"]["lane_fade"],
-            patch_count=score_result["counts"]["patch"],
+            lane_fade_count=0,  # Not trained
+            patch_count=0,  # Not trained
             severity=score_result["severity"],
             recommendations=[{"title": r.title, "reason": r.reason} for r in recommendations],
             impact=impact,

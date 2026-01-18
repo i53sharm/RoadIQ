@@ -5,12 +5,10 @@ from app.services.inference import Detection
 class ScoringService:
     """Service for computing road health scores."""
 
-    # Damage area weights
+    # Damage area weights (only pothole and crack were trained)
     DAMAGE_WEIGHTS = {
         "pothole": 1.0,
         "crack": 0.6,
-        "patch": 0.3,
-        "lane_fade": 0.4,
     }
 
     @staticmethod
@@ -25,12 +23,10 @@ class ScoringService:
         Returns:
             Dict with score, severity, counts, and damage_ratio
         """
-        # Count detections by type
+        # Count detections by type (only pothole and crack were trained)
         counts = {
             "pothole": 0,
             "crack": 0,
-            "patch": 0,
-            "lane_fade": 0,
         }
 
         # Compute damage area
@@ -52,11 +48,9 @@ class ScoringService:
         # Compute score (start from 100, subtract penalties)
         score = 100.0
 
-        # Penalties based on counts
+        # Penalties based on counts (only pothole and crack)
         score -= min(40, counts["pothole"] * 8)
         score -= min(25, counts["crack"] * 3)
-        score -= min(15, counts["lane_fade"] * 5)
-        score -= min(10, counts["patch"] * 2)
 
         # Penalty based on damage ratio
         score -= min(30, damage_ratio * 300)

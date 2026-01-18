@@ -77,14 +77,7 @@ class ImpactService:
                 "reason": f"High crack density ({crack_count} cracks) suggests surface failure that may require sealing work."
             })
 
-        # Rule 4: Lane fade visibility risk
-        if lane_fade_count >= 2:
-            if safety_risk != "high":
-                safety_risk = "medium"
-            notes.append({
-                "title": "Reduced visibility from faded lane markings",
-                "reason": f"Faded lane markings ({lane_fade_count} instances) reduce visibility at night or in rain, increasing accident risk."
-            })
+        # Note: lane_fade and patch are not being detected (only pothole and crack were trained)
 
         # Lane closure risk logic
         # Priority: pothole_count >= 10 or score < 40 => high

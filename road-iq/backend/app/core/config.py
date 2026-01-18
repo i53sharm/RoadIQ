@@ -24,6 +24,7 @@ class Settings(BaseSettings):
         env_file=str(ENV_FILE) if ENV_FILE.exists() else ".env",
         env_file_encoding="utf-8",
         case_sensitive=True,
+        extra="ignore",  # Ignore extra env vars like VITE_* (frontend-only)
     )
 
     def get_cors_origins(self) -> List[str]:

@@ -37,7 +37,7 @@ class InferenceService:
         # Add more mappings as needed
     }
 
-    STANDARD_LABELS = {"pothole", "crack", "patch", "lane_fade"}
+    STANDARD_LABELS = {"pothole", "crack"}  # Only pothole and crack were trained
 
     def __new__(cls):
         if cls._instance is None:

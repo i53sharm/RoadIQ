@@ -100,14 +100,14 @@ async def analyze_image(
             score_result["damage_ratio"],
         )
         
-        # Compute impact
+        # Compute impact (only pothole and crack are detected)
         impact = ImpactService.compute_impact(
             severity=score_result["severity"],
             score=score_result["score"],
             pothole_count=score_result["counts"]["pothole"],
             crack_count=score_result["counts"]["crack"],
-            lane_fade_count=score_result["counts"]["lane_fade"],
-            patch_count=score_result["counts"]["patch"],
+            lane_fade_count=0,  # Not trained
+            patch_count=0,  # Not trained
             damage_ratio=score_result["damage_ratio"],
         )
         
@@ -117,8 +117,8 @@ async def analyze_image(
             score=score_result["score"],
             pothole_count=score_result["counts"]["pothole"],
             crack_count=score_result["counts"]["crack"],
-            lane_fade_count=score_result["counts"]["lane_fade"],
-            patch_count=score_result["counts"]["patch"],
+            lane_fade_count=0,  # Not trained
+            patch_count=0,  # Not trained
             severity=score_result["severity"],
             recommendations=[{"title": r.title, "reason": r.reason} for r in recommendations],
             impact=impact,
