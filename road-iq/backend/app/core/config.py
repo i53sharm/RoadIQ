@@ -11,7 +11,7 @@ ENV_FILE = PROJECT_ROOT / ".env"
 class Settings(BaseSettings):
     DATABASE_URL: str = "postgresql+psycopg://vishalm@localhost:5432/road_iq"
     UPLOAD_DIR: str = "./backend/data/uploads"
-    MODEL_PATH: str = "./backend/models/yolov8.pt"
+    MODEL_PATH: str = "./models/yolov8.pt"  # Relative to backend directory
     # Store as string to avoid Pydantic's automatic JSON parsing
     CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3000"
     CONF_THRESHOLD: float = 0.25

@@ -60,7 +60,12 @@ class InferenceService:
             logger.info("Mock inference mode enabled - using sample detections")
             return
         
+        # Resolve model path relative to backend directory
         model_path = Path(settings.MODEL_PATH)
+        if not model_path.is_absolute():
+            # If relative, resolve from backend directory (where this file is)
+            backend_dir = Path(__file__).parent.parent.parent
+            model_path = (backend_dir / model_path).resolve()
         
         if not model_path.exists():
             self._model_error = f"Model not found at {model_path}. Please download or train a YOLOv8 model and place it at this path."
