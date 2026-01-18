@@ -23,6 +23,16 @@ import os
 from pathlib import Path
 from ultralytics import YOLO
 import yaml
+import torch
+
+# Fix for PyTorch 2.6+ compatibility with YOLOv8
+# PyTorch 2.6 changed default weights_only=True, but YOLOv8 needs weights_only=False
+if hasattr(torch.serialization, 'add_safe_globals'):
+    try:
+        from ultralytics.nn.tasks import DetectionModel
+        torch.serialization.add_safe_globals([DetectionModel])
+    except:
+        pass
 
 def create_data_yaml(dataset_path: str, output_path: str = None):
     """
