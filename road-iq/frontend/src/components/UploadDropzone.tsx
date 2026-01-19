@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { motion } from 'framer-motion'
 
 interface UploadDropzoneProps {
   onFileSelect: (file: File) => void
@@ -41,15 +42,19 @@ export default function UploadDropzone({ onFileSelect, disabled }: UploadDropzon
   }
 
   return (
-    <div
+    <motion.div
       onClick={handleClick}
       onDrop={handleDrop}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
-      className={`border-2 border-dashed rounded-lg p-12 text-center cursor-pointer transition-colors ${
+      initial={{ opacity: 0, scale: 0.95 }}
+      animate={{ opacity: 1, scale: 1 }}
+      whileHover={!disabled ? { scale: 1.02 } : {}}
+      whileTap={!disabled ? { scale: 0.98 } : {}}
+      className={`border-2 border-dashed rounded-xl p-12 text-center cursor-pointer transition-all duration-300 bg-gradient-to-br ${
         isDragging
-          ? 'border-blue-500 bg-blue-50'
-          : 'border-gray-300 hover:border-gray-400'
+          ? 'border-blue-500 bg-gradient-to-br from-blue-50 to-blue-100 shadow-lg scale-105'
+          : 'border-gray-300 hover:border-blue-400 hover:bg-gray-50'
       } ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
     >
       <input
@@ -61,27 +66,35 @@ export default function UploadDropzone({ onFileSelect, disabled }: UploadDropzon
         disabled={disabled}
       />
       <div className="space-y-4">
-        <svg
-          className="mx-auto h-12 w-12 text-gray-400"
-          stroke="currentColor"
-          fill="none"
-          viewBox="0 0 48 48"
+        <motion.div
+          animate={isDragging ? { scale: 1.2, rotate: 5 } : { scale: 1, rotate: 0 }}
+          transition={{ type: 'spring', stiffness: 300 }}
         >
-          <path
-            d="M28 8H12a4 4 0 00-4 4v20m32-12v8m0 0v8a4 4 0 01-4 4H12a4 4 0 01-4-4v-4m32-4l-3.172-3.172a4 4 0 00-5.656 0L28 28M8 32l9.172-9.172a4 4 0 015.656 0L28 28m0 0l4 4m4-24h8m-4-4v8m-12 4h.02"
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-        <div>
-          <p className="text-lg font-medium text-gray-700">
+          <svg
+            className="mx-auto h-16 w-16 text-gray-400"
+            stroke="currentColor"
+            fill="none"
+            viewBox="0 0 48 48"
+          >
+            <path
+              d="M28 8H12a4 4 0 00-4 4v20m32-12v8m0 0v8a4 4 0 01-4 4H12a4 4 0 01-4-4v-4m32-4l-3.172-3.172a4 4 0 00-5.656 0L28 28M8 32l9.172-9.172a4 4 0 015.656 0L28 28m0 0l4 4m4-24h8m-4-4v8m-12 4h.02"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </motion.div>
+        <motion.div
+          animate={isDragging ? { y: -5 } : { y: 0 }}
+          transition={{ type: 'spring' }}
+        >
+          <p className="text-xl font-semibold bg-gradient-to-r from-gray-700 to-gray-900 bg-clip-text text-transparent">
             {isDragging ? 'Drop the image here' : 'Drag & drop an image here'}
           </p>
-          <p className="text-sm text-gray-500 mt-1">or click to select</p>
-          <p className="text-xs text-gray-400 mt-2">Supports: JPEG, PNG, WebP</p>
-        </div>
+          <p className="text-sm text-gray-500 mt-2">or click to select</p>
+          <p className="text-xs text-gray-400 mt-3 font-medium">Supports: JPEG, PNG, WebP</p>
+        </motion.div>
       </div>
-    </div>
+    </motion.div>
   )
 }

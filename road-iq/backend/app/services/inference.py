@@ -143,9 +143,18 @@ class InferenceService:
                         
                         # Only include if it's one of our standard labels
                         if label in self.STANDARD_LABELS:
-                            detections.append(Detection(label, conf, x1, y1, x2, y2))
+                            # Double-check confidence threshold (YOLO should already filter, but be extra safe)
+                            if conf >= settings.CONF_THRESHOLD:
+                                detections.append(Detection(label, conf, x1, y1, x2, y2))
+                                logger.info(f"Detection: {label} with confidence {conf:.3f} at [{x1:.1f}, {y1:.1f}, {x2:.1f}, {y2:.1f}]")
+                            else:
+                                logger.warning(f"Filtered out {label} detection with confidence {conf:.3f} (below threshold {settings.CONF_THRESHOLD})")
             
-            logger.info(f"Inference completed: {len(detections)} detections found")
+            if detections:
+                conf_scores = [d.confidence for d in detections]
+                logger.info(f"Inference completed: {len(detections)} detections found (confidences: {[f'{c:.3f}' for c in conf_scores]}, threshold: {settings.CONF_THRESHOLD})")
+            else:
+                logger.info(f"Inference completed: 0 detections found (threshold: {settings.CONF_THRESHOLD})")
             return detections
             
         except Exception as e:

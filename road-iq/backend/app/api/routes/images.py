@@ -288,3 +288,34 @@ async def get_image_file(image_id: UUID, db: Session = Depends(get_db)):
         )
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="Image file not found")
+
+
+@router.delete("/images/{image_id}")
+async def delete_image(image_id: UUID, db: Session = Depends(get_db)):
+    """Delete an image and its associated analysis, detections, and file."""
+    image = db.query(RoadImage).filter(RoadImage.id == image_id).first()
+    if not image:
+        raise HTTPException(status_code=404, detail="Image not found")
+    
+    try:
+        # Get image path before deletion
+        image_path = image.image_path
+        
+        # Delete from database (cascade will handle detections, analysis_result, feedbacks)
+        db.delete(image)
+        db.commit()
+        
+        # Delete physical file
+        try:
+            StorageService.delete_image(image_path)
+        except Exception as e:
+            logger.warning(f"Failed to delete image file {image_path}: {str(e)}")
+            # Don't fail the request if file deletion fails
+        
+        logger.info(f"Deleted image {image_id} and associated data")
+        return {"message": "Image and associated data deleted successfully"}
+        
+    except Exception as e:
+        db.rollback()
+        logger.error(f"Error deleting image {image_id}: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to delete image: {str(e)}")

@@ -1,60 +1,68 @@
+import { motion } from 'framer-motion'
 import { AnalysisResult } from '../api/images'
+import AnimatedScore from './AnimatedScore'
+import AnimatedCard from './AnimatedCard'
 
 interface ScoreCardProps {
   result: AnalysisResult
 }
 
 const SEVERITY_COLORS = {
-  low: 'bg-green-100 text-green-800',
-  medium: 'bg-yellow-100 text-yellow-800',
-  high: 'bg-red-100 text-red-800',
+  low: 'bg-gradient-to-r from-green-100 to-green-50 text-green-800 border-green-200',
+  medium: 'bg-gradient-to-r from-yellow-100 to-yellow-50 text-yellow-800 border-yellow-200',
+  high: 'bg-gradient-to-r from-red-100 to-red-50 text-red-800 border-red-200',
 }
 
 export default function ScoreCard({ result }: ScoreCardProps) {
   const severityColor = SEVERITY_COLORS[result.severity as keyof typeof SEVERITY_COLORS] || 'bg-gray-100 text-gray-800'
 
   return (
-    <div className="bg-white rounded-lg shadow p-6">
-      <div className="flex items-center justify-between mb-4">
-        <h2 className="text-2xl font-bold text-gray-900">Road Health Score</h2>
-        <span className={`px-3 py-1 rounded-full text-sm font-medium ${severityColor}`}>
+    <AnimatedCard className="bg-gradient-to-br from-white to-gray-50 border border-gray-100">
+      <div className="flex items-center justify-between mb-6">
+        <motion.h2 
+          className="text-2xl font-bold bg-gradient-to-r from-gray-900 to-gray-700 bg-clip-text text-transparent"
+          initial={{ opacity: 0, x: -20 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ delay: 0.2 }}
+        >
+          Road Health Score
+        </motion.h2>
+        <motion.span 
+          className={`px-4 py-1.5 rounded-full text-xs font-semibold border ${severityColor} shadow-sm`}
+          initial={{ scale: 0 }}
+          animate={{ scale: 1 }}
+          transition={{ delay: 0.3, type: 'spring' }}
+        >
           {result.severity.toUpperCase()}
-        </span>
+        </motion.span>
       </div>
       
-      <div className="mb-6">
-        <div className="flex items-baseline">
-          <span className="text-5xl font-bold text-gray-900">{result.score}</span>
-          <span className="text-2xl text-gray-500 ml-2">/ 100</span>
-        </div>
-        <div className="mt-2 w-full bg-gray-200 rounded-full h-3">
-          <div
-            className={`h-3 rounded-full ${
-              result.score >= 80 ? 'bg-green-500' : result.score >= 50 ? 'bg-yellow-500' : 'bg-red-500'
-            }`}
-            style={{ width: `${result.score}%` }}
-          />
-        </div>
+      <div className="mb-8">
+        <AnimatedScore value={result.score} size="md" />
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="text-center">
-          <div className="text-2xl font-bold text-red-600">{result.counts.pothole}</div>
-          <div className="text-sm text-gray-600">Potholes</div>
-        </div>
-        <div className="text-center">
-          <div className="text-2xl font-bold text-orange-600">{result.counts.crack}</div>
-          <div className="text-sm text-gray-600">Cracks</div>
-        </div>
-        <div className="text-center">
-          <div className="text-2xl font-bold text-yellow-600">{result.counts.patch}</div>
-          <div className="text-sm text-gray-600">Patches</div>
-        </div>
-        <div className="text-center">
-          <div className="text-2xl font-bold text-blue-600">{result.counts.lane_fade}</div>
-          <div className="text-sm text-gray-600">Lane Fade</div>
-        </div>
+      <div className="grid grid-cols-2 gap-4">
+        <motion.div 
+          className="text-center p-4 bg-gradient-to-br from-red-50 to-red-100 rounded-lg border border-red-200"
+          initial={{ opacity: 0, scale: 0.8 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ delay: 0.4 }}
+          whileHover={{ scale: 1.05 }}
+        >
+          <div className="text-3xl font-bold text-red-600 mb-1">{result.counts.pothole}</div>
+          <div className="text-sm font-medium text-red-700">Potholes</div>
+        </motion.div>
+        <motion.div 
+          className="text-center p-4 bg-gradient-to-br from-orange-50 to-orange-100 rounded-lg border border-orange-200"
+          initial={{ opacity: 0, scale: 0.8 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ delay: 0.5 }}
+          whileHover={{ scale: 1.05 }}
+        >
+          <div className="text-3xl font-bold text-orange-600 mb-1">{result.counts.crack}</div>
+          <div className="text-sm font-medium text-orange-700">Cracks</div>
+        </motion.div>
       </div>
-    </div>
+    </AnimatedCard>
   )
 }

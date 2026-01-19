@@ -59,3 +59,24 @@ class StorageService:
             raise FileNotFoundError(f"Image not found: {image_path}")
         with open(path, "rb") as f:
             return f.read()
+    
+    @staticmethod
+    def delete_image(image_path: str) -> bool:
+        """
+        Delete image file from storage.
+        
+        Returns:
+            True if file was deleted, False if file didn't exist
+        """
+        path = StorageService.get_image_path(image_path)
+        if path.exists():
+            try:
+                path.unlink()
+                logger.info(f"Deleted image file: {image_path}")
+                return True
+            except Exception as e:
+                logger.error(f"Failed to delete image file {image_path}: {str(e)}")
+                raise
+        else:
+            logger.warning(f"Image file not found for deletion: {image_path}")
+            return False

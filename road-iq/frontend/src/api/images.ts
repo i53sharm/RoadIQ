@@ -104,4 +104,8 @@ export const imagesApi = {
     const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8000/api'
     return `${API_BASE}/images/${imageId}/file`
   },
+
+  deleteImage: async (imageId: string): Promise<void> => {
+    await apiClient.delete(`/images/${imageId}`)
+  },
 }
