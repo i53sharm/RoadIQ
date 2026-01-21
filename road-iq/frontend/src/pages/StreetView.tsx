@@ -372,11 +372,11 @@ export default function StreetView() {
         
         {mapsLoaded && (
           <>
-        {/* Top Search Bar */}
+        {/* Top-left Search Bar */}
         <motion.div
           initial={{ y: -100 }}
           animate={{ y: 0 }}
-          className="absolute top-20 left-1/2 transform -translate-x-1/2 z-50 w-full max-w-2xl px-4"
+          className="absolute top-20 left-4 z-50 w-full max-w-md pr-4"
         >
           <div className="bg-white/95 backdrop-blur-md rounded-xl shadow-2xl p-2">
             <Autocomplete
