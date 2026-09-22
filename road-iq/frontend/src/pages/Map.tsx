@@ -1,10 +1,9 @@
 import { useState, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { GoogleMap, LoadScript, Marker, InfoWindow } from '@react-google-maps/api'
+import { GoogleMap, Marker, InfoWindow } from '@react-google-maps/api'
 import { mapApi, MapPoint } from '../api/map'
-
-const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || ''
+import { useGoogleMaps } from '../maps/GoogleMapsProvider'
 
 const mapContainerStyle = {
   width: '100%',
@@ -50,6 +49,7 @@ const calculateZoom = (points: MapPoint[]): number => {
 }
 
 export default function Map() {
+  const { isLoaded, apiKey } = useGoogleMaps()
   const { data: points, isLoading } = useQuery({
     queryKey: ['mapPoints'],
     queryFn: () => mapApi.getPoints(),
@@ -83,7 +83,7 @@ export default function Map() {
     return calculateZoom(points)
   }, [points])
 
-  if (!GOOGLE_MAPS_API_KEY) {
+  if (!apiKey) {
     return (
       <div className="px-4 py-6">
         <div className="max-w-7xl mx-auto">
@@ -98,7 +98,7 @@ export default function Map() {
     )
   }
 
-  if (isLoading) {
+  if (isLoading || !isLoaded) {
     return (
       <div className="px-4 py-6">
         <div className="text-center py-12">
@@ -180,51 +180,49 @@ export default function Map() {
 
         {points && points.length > 0 ? (
           <div className="bg-white rounded-lg shadow-lg overflow-hidden" style={{ minHeight: '600px' }}>
-            <LoadScript googleMapsApiKey={GOOGLE_MAPS_API_KEY}>
-              <GoogleMap
-                mapContainerStyle={mapContainerStyle}
-                center={center}
-                zoom={mapZoom}
-              >
-                {points.map((point) => (
-                  <Marker
-                    key={String(point.image_id)}
-                    position={{ lat: point.lat, lng: point.lon }}
-                    icon={getMarkerColor(point.severity)}
-                    onClick={() => setSelectedPoint(point)}
-                  />
-                ))}
+            <GoogleMap
+              mapContainerStyle={mapContainerStyle}
+              center={center}
+              zoom={mapZoom}
+            >
+              {points.map((point) => (
+                <Marker
+                  key={String(point.image_id)}
+                  position={{ lat: point.lat, lng: point.lon }}
+                  icon={getMarkerColor(point.severity)}
+                  onClick={() => setSelectedPoint(point)}
+                />
+              ))}
 
-                {selectedPoint && (
-                  <InfoWindow
-                    position={{ lat: selectedPoint.lat, lng: selectedPoint.lon }}
-                    onCloseClick={() => setSelectedPoint(null)}
-                  >
-                    <div className="p-3 max-w-xs">
-                      <h3 className="font-semibold text-gray-900 mb-2">Road Analysis</h3>
-                      <div className="space-y-1 mb-3">
-                        <p className="text-sm text-gray-600">
-                          Health Score: <span className="font-medium text-lg">{selectedPoint.score}/100</span>
-                        </p>
-                        <p className="text-sm text-gray-600">
-                          Severity: <span className={`font-medium capitalize ${
-                            selectedPoint.severity === 'high' ? 'text-red-600' :
-                            selectedPoint.severity === 'medium' ? 'text-yellow-600' :
-                            'text-green-600'
-                          }`}>{selectedPoint.severity}</span>
-                        </p>
-                      </div>
-                      <Link
-                        to={`/analysis/${selectedPoint.image_id}`}
-                        className="inline-block mt-2 px-4 py-2 bg-blue-600 text-white text-sm rounded hover:bg-blue-700 transition"
-                      >
-                        View Full Analysis →
-                      </Link>
+              {selectedPoint && (
+                <InfoWindow
+                  position={{ lat: selectedPoint.lat, lng: selectedPoint.lon }}
+                  onCloseClick={() => setSelectedPoint(null)}
+                >
+                  <div className="p-3 max-w-xs">
+                    <h3 className="font-semibold text-gray-900 mb-2">Road Analysis</h3>
+                    <div className="space-y-1 mb-3">
+                      <p className="text-sm text-gray-600">
+                        Health Score: <span className="font-medium text-lg">{selectedPoint.score}/100</span>
+                      </p>
+                      <p className="text-sm text-gray-600">
+                        Severity: <span className={`font-medium capitalize ${
+                          selectedPoint.severity === 'high' ? 'text-red-600' :
+                          selectedPoint.severity === 'medium' ? 'text-yellow-600' :
+                          'text-green-600'
+                        }`}>{selectedPoint.severity}</span>
+                      </p>
                     </div>
-                  </InfoWindow>
-                )}
-              </GoogleMap>
-            </LoadScript>
+                    <Link
+                      to={`/analysis/${selectedPoint.image_id}`}
+                      className="inline-block mt-2 px-4 py-2 bg-blue-600 text-white text-sm rounded hover:bg-blue-700 transition"
+                    >
+                      View Full Analysis →
+                    </Link>
+                  </div>
+                </InfoWindow>
+              )}
+            </GoogleMap>
           </div>
         ) : (
           <div className="bg-white rounded-lg shadow p-12 text-center">

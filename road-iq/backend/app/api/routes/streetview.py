@@ -77,17 +77,36 @@ def fetch_streetview_image(
     
     try:
         response = requests.get(url, timeout=10)
-        response.raise_for_status()
-        
-        # Check if we got an image (not an error response)
+
         content_type = response.headers.get("content-type", "")
+        if response.status_code == 403 or (
+            not content_type.startswith("image/") and response.status_code >= 400
+        ):
+            error_msg = "Street View Static API access denied for this API key."
+            if response.content:
+                try:
+                    error_data = response.json()
+                    error_msg = error_data.get("error_message", error_msg)
+                except ValueError:
+                    error_msg = response.text[:300] or error_msg
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    "Street View Static API is not enabled for this API key. "
+                    "In Google Cloud Console: (1) APIs & Services → Library → enable "
+                    "'Street View Static API', then (2) Credentials → your API key → "
+                    "API restrictions → add 'Street View Static API' to the allowlist."
+                ),
+            )
+
+        response.raise_for_status()
+
         if not content_type.startswith("image/"):
-            # Google returns error as JSON
             error_data = response.json() if response.content else {}
             error_msg = error_data.get("error_message", "Street View image not available at this location")
             raise HTTPException(
                 status_code=404,
-                detail=f"Street View image not available: {error_msg}"
+                detail=f"Street View image not available: {error_msg}",
             )
         
         # Record API call usage (only if successful)

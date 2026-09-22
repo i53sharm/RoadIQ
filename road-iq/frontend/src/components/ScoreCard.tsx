@@ -7,61 +7,68 @@ interface ScoreCardProps {
   result: AnalysisResult
 }
 
-const SEVERITY_COLORS = {
-  low: 'bg-gradient-to-r from-green-100 to-green-50 text-green-800 border-green-200',
-  medium: 'bg-gradient-to-r from-yellow-100 to-yellow-50 text-yellow-800 border-yellow-200',
-  high: 'bg-gradient-to-r from-red-100 to-red-50 text-red-800 border-red-200',
+const SEVERITY_META = {
+  low: {
+    badge: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+    label: 'Low damage',
+    hint: 'Road condition looks healthy',
+  },
+  medium: {
+    badge: 'bg-amber-100 text-amber-900 border-amber-200',
+    label: 'Medium damage',
+    hint: 'Some maintenance may be needed',
+  },
+  high: {
+    badge: 'bg-red-100 text-red-800 border-red-200',
+    label: 'High damage',
+    hint: 'Priority repair recommended',
+  },
 }
 
 export default function ScoreCard({ result }: ScoreCardProps) {
-  const severityColor = SEVERITY_COLORS[result.severity as keyof typeof SEVERITY_COLORS] || 'bg-gray-100 text-gray-800'
+  const severity =
+    SEVERITY_META[result.severity as keyof typeof SEVERITY_META] || {
+      badge: 'bg-gray-100 text-gray-800 border-gray-200',
+      label: result.severity,
+      hint: '',
+    }
 
   return (
-    <AnimatedCard className="bg-gradient-to-br from-white to-gray-50 border border-gray-100">
-      <div className="flex items-center justify-between mb-6">
-        <motion.h2 
-          className="text-2xl font-bold bg-gradient-to-r from-gray-900 to-gray-700 bg-clip-text text-transparent"
-          initial={{ opacity: 0, x: -20 }}
-          animate={{ opacity: 1, x: 0 }}
+    <AnimatedCard className="bg-white border border-slate-100" hover={false}>
+      <div className="flex items-start justify-between gap-3 mb-2">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-900">Road Health Score</h2>
+          {severity.hint && (
+            <p className="mt-1 text-sm text-slate-500">{severity.hint}</p>
+          )}
+        </div>
+        <motion.span
+          className={`shrink-0 px-3 py-1 rounded-full text-xs font-semibold border ${severity.badge}`}
+          initial={{ scale: 0.9, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
           transition={{ delay: 0.2 }}
         >
-          Road Health Score
-        </motion.h2>
-        <motion.span 
-          className={`px-4 py-1.5 rounded-full text-xs font-semibold border ${severityColor} shadow-sm`}
-          initial={{ scale: 0 }}
-          animate={{ scale: 1 }}
-          transition={{ delay: 0.3, type: 'spring' }}
-        >
-          {result.severity.toUpperCase()}
+          {severity.label}
         </motion.span>
       </div>
-      
-      <div className="mb-8">
+
+      <div className="mb-6 mt-4">
         <AnimatedScore value={result.score} size="md" />
       </div>
 
-      <div className="grid grid-cols-2 gap-4">
-        <motion.div 
-          className="text-center p-4 bg-gradient-to-br from-red-50 to-red-100 rounded-lg border border-red-200"
-          initial={{ opacity: 0, scale: 0.8 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ delay: 0.4 }}
-          whileHover={{ scale: 1.05 }}
-        >
-          <div className="text-3xl font-bold text-red-600 mb-1">{result.counts.pothole}</div>
-          <div className="text-sm font-medium text-red-700">Potholes</div>
-        </motion.div>
-        <motion.div 
-          className="text-center p-4 bg-gradient-to-br from-orange-50 to-orange-100 rounded-lg border border-orange-200"
-          initial={{ opacity: 0, scale: 0.8 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ delay: 0.5 }}
-          whileHover={{ scale: 1.05 }}
-        >
-          <div className="text-3xl font-bold text-orange-600 mb-1">{result.counts.crack}</div>
-          <div className="text-sm font-medium text-orange-700">Cracks</div>
-        </motion.div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-xl border border-red-100 bg-red-50 px-3 py-4 text-center">
+          <div className="text-2xl font-bold text-red-600">{result.counts.pothole}</div>
+          <div className="mt-1 text-xs font-medium uppercase tracking-wide text-red-700/80">
+            Potholes
+          </div>
+        </div>
+        <div className="rounded-xl border border-orange-100 bg-orange-50 px-3 py-4 text-center">
+          <div className="text-2xl font-bold text-orange-600">{result.counts.crack}</div>
+          <div className="mt-1 text-xs font-medium uppercase tracking-wide text-orange-700/80">
+            Cracks
+          </div>
+        </div>
       </div>
     </AnimatedCard>
   )

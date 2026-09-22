@@ -15,6 +15,17 @@ class Settings(BaseSettings):
     # Store as string to avoid Pydantic's automatic JSON parsing
     CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3000"
     CONF_THRESHOLD: float = 0.25
+    CRACK_CONF_THRESHOLD: float = 0.30
+    POTHOLE_CONF_THRESHOLD: float = 0.55
+    # Keep detections whose center is in the lower portion of the frame (road surface)
+    ROAD_ROI_TOP: float = 0.42
+    # Horizontal corridor — reject curb lawns / flower beds on the sides
+    ROAD_ROI_LEFT: float = 0.18
+    ROAD_ROI_RIGHT: float = 0.82
+    # Reject boxes larger than this fraction of the image (cars, hillsides, etc.)
+    MAX_BOX_AREA_RATIO: float = 0.08
+    # Reject tiny boxes (watermarks / noise)
+    MIN_BOX_AREA_RATIO: float = 0.0015
     GOOGLE_MAPS_API_KEY: str = ""
     STREETVIEW_IMAGE_WIDTH: int = 640
     STREETVIEW_IMAGE_HEIGHT: int = 640

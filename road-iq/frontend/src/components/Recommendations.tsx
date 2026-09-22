@@ -9,18 +9,23 @@ interface RecommendationsProps {
 export default function Recommendations({ recommendations }: RecommendationsProps) {
   if (recommendations.length === 0) {
     return (
-      <AnimatedCard>
-        <h2 className="text-xl font-bold bg-gradient-to-r from-gray-900 to-gray-700 bg-clip-text text-transparent mb-4">
+      <AnimatedCard hover={false}>
+        <h2 className="text-lg font-semibold text-slate-900 mb-2">
           Recommendations
         </h2>
-        <p className="text-gray-500">No specific recommendations at this time.</p>
+        <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+          <p className="text-sm font-medium text-slate-800">Looking good</p>
+          <p className="mt-1 text-sm text-slate-500">
+            No repair actions suggested for this location right now.
+          </p>
+        </div>
       </AnimatedCard>
     )
   }
 
   return (
-    <AnimatedCard>
-      <h2 className="text-xl font-bold bg-gradient-to-r from-gray-900 to-gray-700 bg-clip-text text-transparent mb-6">
+    <AnimatedCard hover={false}>
+      <h2 className="text-lg font-semibold text-slate-900 mb-4">
         Recommendations
       </h2>
       <ul className="space-y-4">

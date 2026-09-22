@@ -1,20 +1,22 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
-import { useNavigate, useLocation, Link } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
-import { LoadScript, GoogleMap, Autocomplete } from '@react-google-maps/api'
+import { GoogleMap, Autocomplete } from '@react-google-maps/api'
 import { streetviewApi, StreetViewRequest } from '../api/streetview'
-
-const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || ''
+import GoogleMapsAuthError from '../components/GoogleMapsAuthError'
+import AppNav from '../components/AppNav'
+import { useGoogleMapsAuthError } from '../hooks/useGoogleMapsAuthError'
+import { useGoogleMaps } from '../maps/GoogleMapsProvider'
 
 const mapContainerStyle = {
   width: '100%',
-  height: 'calc(100vh - 64px)', // Subtract header height (64px)
+  height: 'calc(100vh - 56px)',
 }
 
 const streetViewContainerStyle = {
   width: '100%',
-  height: 'calc(100vh - 64px)', // Subtract header height (64px)
+  height: 'calc(100vh - 56px)',
 }
 
 const defaultCenter = {
@@ -23,8 +25,9 @@ const defaultCenter = {
 }
 
 export default function StreetView() {
+  const { isLoaded, apiKey } = useGoogleMaps()
+  const authFailed = useGoogleMapsAuthError()
   const navigate = useNavigate()
-  const location = useLocation()
   const [position, setPosition] = useState(defaultCenter)
   const [heading, setHeading] = useState(0)
   const [pitch, setPitch] = useState(0)
@@ -32,47 +35,10 @@ export default function StreetView() {
   const [showStreetView, setShowStreetView] = useState(false)
   const [showPanel, setShowPanel] = useState(false)
   const [map, setMap] = useState<google.maps.Map | null>(null)
-  const [streetViewService, setStreetViewService] = useState<google.maps.StreetViewService | null>(null)
   const [panorama, setPanorama] = useState<google.maps.StreetViewPanorama | null>(null)
   const [streetViewStatus, setStreetViewStatus] = useState<string>('')
-  const [mapsLoaded, setMapsLoaded] = useState(false)
   const autocompleteRef = useRef<google.maps.places.Autocomplete | null>(null)
   const streetViewDivRef = useRef<HTMLDivElement>(null)
-
-  const navLinks = [
-    { path: '/upload', label: 'Upload' },
-    { path: '/streetview', label: 'Street View' },
-    { path: '/dashboard', label: 'Dashboard' },
-  ]
-
-  // Check if Google Maps API is already loaded when component mounts
-  useEffect(() => {
-    const checkMaps = () => {
-      if (typeof window !== 'undefined' && window.google?.maps) {
-        setMapsLoaded(true)
-        return true
-      }
-      return false
-    }
-    
-    // Check immediately
-    if (checkMaps()) return
-    
-    // If not loaded, check periodically (max 5 seconds)
-    let attempts = 0
-    const maxAttempts = 50 // 5 seconds max
-    const interval = setInterval(() => {
-      attempts++
-      if (checkMaps() || attempts >= maxAttempts) {
-        clearInterval(interval)
-        if (attempts >= maxAttempts && !mapsLoaded) {
-          console.warn('Google Maps API did not load within timeout')
-        }
-      }
-    }, 100)
-    
-    return () => clearInterval(interval)
-  }, [mapsLoaded])
 
   const analyzeMutation = useMutation({
     mutationFn: async (request: StreetViewRequest) => {
@@ -114,8 +80,6 @@ export default function StreetView() {
 
   const onMapLoad = useCallback((mapInstance: google.maps.Map) => {
     setMap(mapInstance)
-    const svService = new google.maps.StreetViewService()
-    setStreetViewService(svService)
     
     // Add click listener to map
     mapInstance.addListener('click', (e: google.maps.MapMouseEvent) => {
@@ -280,7 +244,7 @@ export default function StreetView() {
     })
   }
 
-  if (!GOOGLE_MAPS_API_KEY) {
+  if (!apiKey) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-900">
         <div className="bg-yellow-50 border border-yellow-200 text-yellow-800 px-6 py-4 rounded-lg">
@@ -293,90 +257,40 @@ export default function StreetView() {
     )
   }
 
+  if (authFailed) {
+    return (
+      <div className="min-h-screen bg-gray-900">
+        <GoogleMapsAuthError title="Street View map could not load" />
+      </div>
+    )
+  }
+
   return (
     <div className="relative w-full h-screen overflow-hidden bg-gray-900">
-      {/* Header Navigation */}
-      <nav className="bg-white/80 backdrop-blur-md shadow-lg border-b border-gray-200/50 sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between h-16">
-            <div className="flex">
-              <Link to="/upload" className="flex items-center group">
-                <motion.span 
-                  className="text-2xl font-bold bg-gradient-to-r from-blue-600 to-blue-800 bg-clip-text text-transparent"
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                >
-                  RoadIQ
-                </motion.span>
-              </Link>
-              <div className="hidden sm:ml-8 sm:flex sm:space-x-4">
-                {navLinks.map((link, index) => (
-                  <motion.div
-                    key={link.path}
-                    initial={{ opacity: 0, y: -10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: index * 0.1 }}
-                  >
-                    <Link
-                      to={link.path}
-                      className={`relative inline-flex items-center px-4 py-2 text-sm font-medium rounded-lg transition-all ${
-                        location.pathname === link.path
-                          ? 'text-blue-600 bg-blue-50'
-                          : 'text-gray-600 hover:text-blue-600 hover:bg-gray-50'
-                      }`}
-                    >
-                      {link.label}
-                      {location.pathname === link.path && (
-                        <motion.div
-                          className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-600"
-                          layoutId="activeTab"
-                          transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-                        />
-                      )}
-                    </Link>
-                  </motion.div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      </nav>
+      <AppNav variant="dark" />
 
-      <LoadScript
-        googleMapsApiKey={GOOGLE_MAPS_API_KEY}
-        libraries={['places']}
-        onLoad={() => {
-          console.log('Google Maps API loaded')
-          setMapsLoaded(true)
-        }}
-        onError={(error) => {
-          console.error('Google Maps API error:', error)
-        }}
-      >
-        {!mapsLoaded && (
-          <div className="absolute inset-0 top-16 flex items-center justify-center bg-gray-900 z-50">
+      {!isLoaded ? (
+        <div className="absolute inset-0 top-14 flex items-center justify-center bg-gray-900 z-50">
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="text-center"
+          >
             <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="text-center"
-            >
-              <motion.div
-                className="inline-block rounded-full h-16 w-16 border-4 border-blue-200 border-t-blue-600 mb-4"
-                animate={{ rotate: 360 }}
-                transition={{ repeat: Infinity, duration: 1, ease: 'linear' }}
-              />
-              <p className="text-white text-xl font-semibold">Loading map...</p>
-            </motion.div>
-          </div>
-        )}
-        
-        {mapsLoaded && (
-          <>
+              className="inline-block rounded-full h-16 w-16 border-4 border-blue-200 border-t-blue-600 mb-4"
+              animate={{ rotate: 360 }}
+              transition={{ repeat: Infinity, duration: 1, ease: 'linear' }}
+            />
+            <p className="text-white text-xl font-semibold">Loading map...</p>
+          </motion.div>
+        </div>
+      ) : (
+        <>
         {/* Top-left Search Bar */}
         <motion.div
           initial={{ y: -100 }}
           animate={{ y: 0 }}
-          className="absolute top-20 left-4 z-50 w-full max-w-md pr-4"
+          className="absolute top-[4.5rem] left-4 z-50 w-full max-w-md pr-4"
         >
           <div className="bg-white/95 backdrop-blur-md rounded-xl shadow-2xl p-2">
             <Autocomplete
@@ -393,7 +307,7 @@ export default function StreetView() {
         </motion.div>
 
         {/* Map or Street View Container */}
-        <div className="absolute inset-0 top-16">
+        <div className="absolute inset-0 top-14">
           {!showStreetView ? (
             <GoogleMap
               mapContainerStyle={mapContainerStyle}
@@ -459,7 +373,7 @@ export default function StreetView() {
                 <motion.div
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
-                  className="absolute top-20 left-1/2 transform -translate-x-1/2 z-50 bg-red-500/90 backdrop-blur-md text-white px-6 py-3 rounded-lg shadow-xl"
+                  className="absolute top-[4.5rem] left-1/2 transform -translate-x-1/2 z-50 bg-red-500/90 backdrop-blur-md text-white px-6 py-3 rounded-lg shadow-xl"
                 >
                   <p className="font-semibold">No Street View Available</p>
                   <p className="text-sm">Try selecting a nearby road or intersection</p>
@@ -535,7 +449,9 @@ export default function StreetView() {
                     <p className="font-semibold">Error</p>
                     <p className="text-sm">
                       {analyzeMutation.error instanceof Error
-                        ? analyzeMutation.error.message
+                        ? analyzeMutation.error.message === 'Failed to fetch'
+                          ? 'Could not reach the backend API. Make sure the backend is running on http://localhost:8000.'
+                          : analyzeMutation.error.message
                         : 'Failed to analyze Street View image'}
                     </p>
                   </motion.div>
@@ -642,8 +558,7 @@ export default function StreetView() {
           )}
         </AnimatePresence>
         </>
-        )}
-      </LoadScript>
+      )}
     </div>
   )
 }

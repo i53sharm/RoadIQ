@@ -24,9 +24,9 @@ export default function ImpactAnalysis({ impact }: ImpactAnalysisProps) {
   }
 
   return (
-    <AnimatedCard>
-      <h2 className="text-xl font-bold bg-gradient-to-r from-gray-900 to-gray-700 bg-clip-text text-transparent mb-6">
-        Impact & Downsides
+    <AnimatedCard hover={false}>
+      <h2 className="text-lg font-semibold text-slate-900 mb-4">
+        Impact & Risk
       </h2>
       
       <div className="grid grid-cols-1 gap-4 mb-6">

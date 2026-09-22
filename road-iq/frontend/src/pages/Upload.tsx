@@ -26,6 +26,7 @@ export default function Upload() {
       navigate(`/analysis/${data.image_id}`)
     },
   })
+  const analyzeError = analyzeMutation.error as unknown
 
   const handleFileSelect = (file: File) => {
     setSelectedFile(file)
@@ -72,11 +73,11 @@ export default function Upload() {
             >
               <p className="font-semibold">Error</p>
               <p className="text-sm">
-                {analyzeMutation.error instanceof Error
-                  ? analyzeMutation.error.message
-                  : typeof analyzeMutation.error === 'string'
-                  ? analyzeMutation.error
-                  : JSON.stringify(analyzeMutation.error)}
+                {analyzeError instanceof Error
+                  ? analyzeError.message
+                  : typeof analyzeError === 'string'
+                    ? analyzeError
+                    : JSON.stringify(analyzeError)}
               </p>
             </motion.div>
           )}

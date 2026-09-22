@@ -42,8 +42,14 @@ Thumbs.db
 # Uploads and models
 backend/data/uploads/*
 !backend/data/uploads/.gitkeep
+**/data/uploads/
 backend/models/*
 !backend/models/.gitkeep
+
+# Usage / secrets-adjacent local files
+google_maps_usage.json
+.env.production.local
+.env.*.local
 
 # Logs
 *.log
