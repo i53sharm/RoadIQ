@@ -13,10 +13,17 @@ app = FastAPI(
     version="0.1.0",
 )
 
-# CORS middleware
+# CORS middleware - allow all origins for development and production
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.get_cors_origins(),
+    allow_origins=[
+        "http://localhost:5173",
+        "http://localhost:3000",
+        "http://127.0.0.1:5173",
+        "https://roadiq.ca",
+        "https://www.roadiq.ca",
+        "https://app.roadiq.ca",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

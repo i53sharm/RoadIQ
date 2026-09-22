@@ -24,66 +24,86 @@ class RecommendationsService:
         lane_fade_count = counts.get("lane_fade", 0)
         patch_count = counts.get("patch", 0)
 
-        # Rule 1: Pothole patching priority
-        if pothole_count >= 3:
+        # Any pothole warrants a patching recommendation
+        if pothole_count >= 1:
             recommendations.append(
                 RecommendationSchema(
-                    title="Prioritize pothole patching",
-                    reason=f"Detected {pothole_count} potholes with high confidence. Immediate patching recommended to prevent further deterioration and safety hazards."
+                    title="Patch detected potholes",
+                    reason=(
+                        f"Detected {pothole_count} pothole"
+                        f"{'' if pothole_count == 1 else 's'}. "
+                        "Patching soon helps prevent further surface failure and safety risk."
+                    ),
                 )
             )
 
-        # Rule 2: Resurfacing evaluation
+        # Any crack warrants sealing guidance
+        if crack_count >= 1:
+            recommendations.append(
+                RecommendationSchema(
+                    title="Seal cracks to prevent water ingress",
+                    reason=(
+                        f"Detected {crack_count} crack"
+                        f"{'' if crack_count == 1 else 's'}. "
+                        "Sealing slows water infiltration and further deterioration."
+                    ),
+                )
+            )
+
+        # Heavy damage: resurfacing evaluation
         if pothole_count >= 8 or score < 50:
             recommendations.append(
                 RecommendationSchema(
                     title="Consider resurfacing evaluation",
-                    reason=f"High pothole count ({pothole_count}) or low score ({score}) suggests significant road degradation. Professional evaluation for resurfacing may be warranted."
+                    reason=(
+                        f"High damage (score {score}, {pothole_count} potholes) "
+                        "suggests significant degradation. Professional resurfacing review may be warranted."
+                    ),
                 )
             )
 
-        # Rule 3: Crack sealing
-        if crack_count >= 10:
-            recommendations.append(
-                RecommendationSchema(
-                    title="Seal cracks (prevent water ingress)",
-                    reason=f"Crack density ({crack_count} detected) suggests early-stage surface failure. Seal coating can prevent water infiltration and extend road life."
-                )
-                )
-
-        # Rule 4: Lane marking repaint
         if lane_fade_count >= 2:
             recommendations.append(
                 RecommendationSchema(
                     title="Repaint lane markings",
-                    reason=f"Lane fading detected ({lane_fade_count} instances). Visibility may be reduced at night or in rain, affecting safety."
+                    reason=(
+                        f"Lane fading detected ({lane_fade_count} instances). "
+                        "Visibility may be reduced at night or in rain."
+                    ),
                 )
             )
 
-        # Rule 5: Underlying degradation
         if patch_count >= 3 and pothole_count > 0:
             recommendations.append(
                 RecommendationSchema(
                     title="Evaluate underlying degradation",
-                    reason=f"Multiple patches ({patch_count}) combined with potholes suggest underlying structural issues. Consider milling and resurfacing evaluation."
+                    reason=(
+                        f"Multiple patches ({patch_count}) plus potholes suggest deeper structural issues. "
+                        "Consider milling and resurfacing evaluation."
+                    ),
                 )
             )
 
-        # Rule 6: General maintenance for medium severity
+        # Medium wear with no more specific rules above
         if score < 80 and score >= 50 and len(recommendations) == 0:
             recommendations.append(
                 RecommendationSchema(
                     title="Schedule routine maintenance",
-                    reason=f"Road health score of {score} indicates moderate wear. Proactive maintenance can prevent further deterioration."
+                    reason=(
+                        f"Road health score of {score} indicates moderate wear. "
+                        "Proactive maintenance can prevent further deterioration."
+                    ),
                 )
             )
 
-        # Rule 7: Critical condition
         if score < 30:
             recommendations.append(
                 RecommendationSchema(
                     title="Immediate inspection required",
-                    reason=f"Critical road condition (score: {score}). Immediate professional inspection and repair recommended."
+                    reason=(
+                        f"Critical road condition (score: {score}). "
+                        "Immediate professional inspection and repair recommended."
+                    ),
                 )
             )
 

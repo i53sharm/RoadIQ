@@ -1,0 +1,61 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+ENV/
+.venv
+
+# Model files (too large for git)
+# BUT: Allow the final trained model in models/ directory
+*.pt
+*.pth
+*.onnx
+*.weights
+!models/yolov8.pt  # Final trained model - commit this
+
+# Training outputs
+runs/
+logs/
+*.log
+
+# Datasets (too large)
+datasets/
+*.zip
+*.tar.gz
+
+# Database
+*.db
+*.sqlite
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment variables
+.env
+.env.local
+
+# Usage tracking (contains API usage stats)
+google_maps_usage.json
+
+# Build outputs
+dist/
+build/
+*.egg-info/
+
+# Temporary files
+*.tmp
+*.bak
+*.cache
+.env

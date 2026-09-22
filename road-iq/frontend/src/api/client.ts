@@ -51,4 +51,34 @@ export const apiClient = {
     }
     return response.json()
   },
+
+  delete: async <T>(path: string): Promise<T> => {
+    const response = await fetch(`${API_BASE}${path}`, {
+      method: 'DELETE',
+    })
+    if (!response.ok) {
+      let errorMessage = `HTTP ${response.status}: ${response.statusText}`
+      try {
+        const errorData = await response.json()
+        if (errorData.detail) {
+          errorMessage = typeof errorData.detail === 'string' 
+            ? errorData.detail 
+            : JSON.stringify(errorData.detail)
+        } else if (errorData.message) {
+          errorMessage = errorData.message
+        }
+      } catch (e) {
+        // If JSON parsing fails, use status text
+      }
+      throw new Error(errorMessage)
+    }
+    // Handle response - may be empty or JSON
+    const contentType = response.headers.get('content-type')
+    if (contentType && contentType.includes('application/json')) {
+      const text = await response.text()
+      return text ? JSON.parse(text) : (undefined as T)
+    }
+    // Empty response is OK for DELETE
+    return undefined as T
+  },
 }

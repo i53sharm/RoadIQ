@@ -18,6 +18,7 @@ class AnalysisResult(Base):
     patch_count = Column(Integer, default=0)
     severity = Column(String, nullable=False)
     recommendations = Column(JSONB, nullable=False)
+    impact = Column(JSONB, nullable=True)
     model_version = Column(String, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 

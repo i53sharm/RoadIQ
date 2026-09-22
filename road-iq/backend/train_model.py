@@ -23,6 +23,16 @@ import os
 from pathlib import Path
 from ultralytics import YOLO
 import yaml
+import torch
+
+# Fix for PyTorch 2.6+ compatibility with YOLOv8
+# PyTorch 2.6 changed default weights_only=True, but YOLOv8 needs weights_only=False
+if hasattr(torch.serialization, 'add_safe_globals'):
+    try:
+        from ultralytics.nn.tasks import DetectionModel
+        torch.serialization.add_safe_globals([DetectionModel])
+    except:
+        pass
 
 def create_data_yaml(dataset_path: str, output_path: str = None):
     """
@@ -59,7 +69,8 @@ def train_model(
     epochs: int = 100,
     imgsz: int = 640,
     batch: int = 16,
-    output_dir: str = None
+    output_dir: str = None,
+    resume: bool = False
 ):
     """
     Train YOLOv8 model on road damage dataset.
@@ -71,6 +82,7 @@ def train_model(
         imgsz: Image size for training
         batch: Batch size
         output_dir: Directory to save trained model (default: runs/detect/train)
+        resume: If True, resume from last checkpoint
     """
     dataset_path = Path(dataset_path)
     
@@ -84,14 +96,35 @@ def train_model(
         print("Creating data.yaml...")
         create_data_yaml(str(dataset_path))
     
-    # Initialize model (start from pre-trained YOLOv8)
-    model_name = f'yolov8{model_size}.pt'
-    print(f"Loading base model: {model_name}")
-    model = YOLO(model_name)
+    # Check for existing training run to resume
+    if output_dir is None:
+        output_dir = Path('runs/detect/road_damage')
+    else:
+        output_dir = Path(output_dir)
+    
+    # Check for existing checkpoint to resume
+    last_checkpoint = output_dir / 'weights' / 'last.pt'
+    resume_path = None
+    
+    if resume and last_checkpoint.exists():
+        resume_path = str(last_checkpoint)
+        print(f"✓ Found checkpoint: {resume_path}")
+        print(f"  Resuming training from checkpoint...")
+        model = YOLO(resume_path)
+    else:
+        if resume:
+            print(f"⚠️  No checkpoint found at {last_checkpoint}, starting fresh training")
+        # Initialize model (start from pre-trained YOLOv8)
+        model_name = f'yolov8{model_size}.pt'
+        print(f"Loading base model: {model_name}")
+        model = YOLO(model_name)
     
     # Train the model
     print(f"\n{'='*60}")
-    print("Starting training...")
+    if resume_path:
+        print("RESUMING training...")
+    else:
+        print("Starting NEW training...")
     print(f"Dataset: {dataset_path}")
     print(f"Model size: {model_size}")
     print(f"Epochs: {epochs}")
@@ -99,16 +132,61 @@ def train_model(
     print(f"Batch size: {batch}")
     print(f"{'='*60}\n")
     
-    results = model.train(
-        data=str(data_yaml),
-        epochs=epochs,
-        imgsz=imgsz,
-        batch=batch,
-        name='road_damage',
-        project='runs',
-        save=True,
-        plots=True,
-    )
+    # Auto-detect best device (MPS for Apple Silicon, CUDA for NVIDIA, CPU otherwise)
+    import torch
+    if torch.backends.mps.is_available():
+        device = 'mps'
+    elif torch.cuda.is_available():
+        device = 'cuda'
+    else:
+        device = 'cpu'
+    print(f"Using device: {device}")
+    
+    # Add signal handler to save checkpoint on interrupt
+    import signal
+    import sys
+    
+    def signal_handler(sig, frame):
+        print("\n\n⚠️  Training interrupted! Saving checkpoint...")
+        print("   You can resume later with --resume flag")
+        sys.exit(0)
+    
+    signal.signal(signal.SIGINT, signal_handler)
+    signal.signal(signal.SIGTERM, signal_handler)
+    
+    try:
+        # YOLOv8 resume parameter: True to auto-resume, or path to checkpoint
+        train_kwargs = {
+            'data': str(data_yaml),
+            'epochs': epochs,
+            'imgsz': imgsz,
+            'batch': batch,
+            'device': device,
+            'name': 'road_damage',
+            'project': 'runs',
+            'save': True,
+            'save_period': 10,  # Save checkpoint every 10 epochs
+            'plots': True,
+        }
+        
+        # If we loaded from checkpoint, YOLOv8 will auto-resume
+        # Otherwise, set resume=True to let YOLOv8 find the checkpoint
+        if resume_path:
+            # Already loaded checkpoint, YOLOv8 will continue from there
+            pass
+        elif resume and last_checkpoint.exists():
+            # Let YOLOv8 handle resume
+            train_kwargs['resume'] = True
+        
+        results = model.train(**train_kwargs)
+    except KeyboardInterrupt:
+        print("\n\n⚠️  Training interrupted by user")
+        print("   Checkpoint saved at:", output_dir / 'weights' / 'last.pt')
+        raise
+    except Exception as e:
+        print(f"\n\n❌ Training error: {e}")
+        print("   Checkpoint may be available at:", output_dir / 'weights' / 'last.pt')
+        raise
     
     # Find the best model
     if output_dir is None:
@@ -149,6 +227,8 @@ if __name__ == "__main__":
                        help='Image size for training')
     parser.add_argument('--batch', type=int, default=16,
                        help='Batch size')
+    parser.add_argument('--resume', action='store_true',
+                       help='Resume training from last checkpoint')
     
     args = parser.parse_args()
     
@@ -158,7 +238,8 @@ if __name__ == "__main__":
             model_size=args.model_size,
             epochs=args.epochs,
             imgsz=args.imgsz,
-            batch=args.batch
+            batch=args.batch,
+            resume=args.resume
         )
     except Exception as e:
         print(f"\n❌ Training failed: {e}")

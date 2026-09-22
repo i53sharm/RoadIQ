@@ -12,11 +12,12 @@ from app.models.detection import Detection
 from app.models.analysis import AnalysisResult
 from app.models.road import Road
 from app.schemas.image import ImageResponse, ImageListResponse, ImageListItem, DetectionSchema
-from app.schemas.analysis import AnalysisResponse, RecommendationSchema
+from app.schemas.analysis import AnalysisResponse, RecommendationSchema, ImpactSchema, ImpactNoteSchema
 from app.services.storage import StorageService
 from app.services.inference import InferenceService
 from app.services.scoring import ScoringService
 from app.services.recommendations import RecommendationsService
+from app.services.impact import ImpactService
 from app.core.logging import logger
 
 router = APIRouter()
@@ -99,16 +100,28 @@ async def analyze_image(
             score_result["damage_ratio"],
         )
         
+        # Compute impact (only pothole and crack are detected)
+        impact = ImpactService.compute_impact(
+            severity=score_result["severity"],
+            score=score_result["score"],
+            pothole_count=score_result["counts"]["pothole"],
+            crack_count=score_result["counts"]["crack"],
+            lane_fade_count=0,  # Not trained
+            patch_count=0,  # Not trained
+            damage_ratio=score_result["damage_ratio"],
+        )
+        
         # Create analysis result
         analysis = AnalysisResult(
             image_id=image.id,
             score=score_result["score"],
             pothole_count=score_result["counts"]["pothole"],
             crack_count=score_result["counts"]["crack"],
-            lane_fade_count=score_result["counts"]["lane_fade"],
-            patch_count=score_result["counts"]["patch"],
+            lane_fade_count=0,  # Not trained
+            patch_count=0,  # Not trained
             severity=score_result["severity"],
             recommendations=[{"title": r.title, "reason": r.reason} for r in recommendations],
+            impact=impact,
             model_version="yolov8n-roads-v0",
         )
         db.add(analysis)
@@ -127,6 +140,16 @@ async def analyze_image(
             for d in detections
         ]
         
+        # Build impact schema if present
+        impact_schema = None
+        if analysis.impact:
+            impact_schema = ImpactSchema(
+                traffic_disruption=analysis.impact["traffic_disruption"],
+                lane_closure_risk=analysis.impact["lane_closure_risk"],
+                safety_risk=analysis.impact["safety_risk"],
+                notes=[ImpactNoteSchema(**note) for note in analysis.impact["notes"]],
+            )
+        
         analysis_response = AnalysisResponse(
             score=analysis.score,
             severity=analysis.severity,
@@ -137,6 +160,7 @@ async def analyze_image(
                 "patch": analysis.patch_count,
             },
             recommendations=[RecommendationSchema(**r) for r in analysis.recommendations],
+            impact=impact_schema,
             model_version=analysis.model_version or "unknown",
         )
         
@@ -215,6 +239,16 @@ async def get_image(image_id: UUID, db: Session = Depends(get_db)):
         for d in detections
     ]
     
+    # Build impact schema if present
+    impact_schema = None
+    if analysis.impact:
+        impact_schema = ImpactSchema(
+            traffic_disruption=analysis.impact["traffic_disruption"],
+            lane_closure_risk=analysis.impact["lane_closure_risk"],
+            safety_risk=analysis.impact["safety_risk"],
+            notes=[ImpactNoteSchema(**note) for note in analysis.impact["notes"]],
+        )
+    
     analysis_response = AnalysisResponse(
         score=analysis.score,
         severity=analysis.severity,
@@ -225,6 +259,7 @@ async def get_image(image_id: UUID, db: Session = Depends(get_db)):
             "patch": analysis.patch_count,
         },
         recommendations=[RecommendationSchema(**r) for r in analysis.recommendations],
+        impact=impact_schema,
         model_version=analysis.model_version or "unknown",
     )
     
@@ -253,3 +288,34 @@ async def get_image_file(image_id: UUID, db: Session = Depends(get_db)):
         )
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="Image file not found")
+
+
+@router.delete("/images/{image_id}")
+async def delete_image(image_id: UUID, db: Session = Depends(get_db)):
+    """Delete an image and its associated analysis, detections, and file."""
+    image = db.query(RoadImage).filter(RoadImage.id == image_id).first()
+    if not image:
+        raise HTTPException(status_code=404, detail="Image not found")
+    
+    try:
+        # Get image path before deletion
+        image_path = image.image_path
+        
+        # Delete from database (cascade will handle detections, analysis_result, feedbacks)
+        db.delete(image)
+        db.commit()
+        
+        # Delete physical file
+        try:
+            StorageService.delete_image(image_path)
+        except Exception as e:
+            logger.warning(f"Failed to delete image file {image_path}: {str(e)}")
+            # Don't fail the request if file deletion fails
+        
+        logger.info(f"Deleted image {image_id} and associated data")
+        return {"message": "Image and associated data deleted successfully"}
+        
+    except Exception as e:
+        db.rollback()
+        logger.error(f"Error deleting image {image_id}: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to delete image: {str(e)}")

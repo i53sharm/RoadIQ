@@ -16,11 +16,12 @@ from app.models.image import RoadImage
 from app.models.detection import Detection
 from app.models.analysis import AnalysisResult
 from app.schemas.image import ImageResponse, DetectionSchema
-from app.schemas.analysis import AnalysisResponse, RecommendationSchema
+from app.schemas.analysis import AnalysisResponse, RecommendationSchema, ImpactSchema, ImpactNoteSchema
 from app.services.storage import StorageService
 from app.services.inference import InferenceService
 from app.services.scoring import ScoringService
 from app.services.recommendations import RecommendationsService
+from app.services.impact import ImpactService
 
 router = APIRouter()
 
@@ -52,6 +53,15 @@ def fetch_streetview_image(
             detail="Google Maps API key not configured. Please set GOOGLE_MAPS_API_KEY in environment variables."
         )
     
+    # Check usage limits before making API call
+    from app.services.usage_tracker import UsageTracker
+    can_call, warning = UsageTracker.can_make_call()
+    if not can_call:
+        raise HTTPException(
+            status_code=429,
+            detail=warning or "Monthly API limit reached. Please wait until next month."
+        )
+    
     # Construct Street View Static API URL
     base_url = "https://maps.googleapis.com/maps/api/streetview"
     params = {
@@ -67,18 +77,41 @@ def fetch_streetview_image(
     
     try:
         response = requests.get(url, timeout=10)
-        response.raise_for_status()
-        
-        # Check if we got an image (not an error response)
+
         content_type = response.headers.get("content-type", "")
+        if response.status_code == 403 or (
+            not content_type.startswith("image/") and response.status_code >= 400
+        ):
+            error_msg = "Street View Static API access denied for this API key."
+            if response.content:
+                try:
+                    error_data = response.json()
+                    error_msg = error_data.get("error_message", error_msg)
+                except ValueError:
+                    error_msg = response.text[:300] or error_msg
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    "Street View Static API is not enabled for this API key. "
+                    "In Google Cloud Console: (1) APIs & Services → Library → enable "
+                    "'Street View Static API', then (2) Credentials → your API key → "
+                    "API restrictions → add 'Street View Static API' to the allowlist."
+                ),
+            )
+
+        response.raise_for_status()
+
         if not content_type.startswith("image/"):
-            # Google returns error as JSON
             error_data = response.json() if response.content else {}
             error_msg = error_data.get("error_message", "Street View image not available at this location")
             raise HTTPException(
                 status_code=404,
-                detail=f"Street View image not available: {error_msg}"
+                detail=f"Street View image not available: {error_msg}",
             )
+        
+        # Record API call usage (only if successful)
+        from app.services.usage_tracker import UsageTracker
+        UsageTracker.record_call("streetview")
         
         return response.content
         
@@ -167,16 +200,28 @@ async def analyze_streetview(
             score_result["damage_ratio"],
         )
         
+        # Compute impact (only pothole and crack are detected)
+        impact = ImpactService.compute_impact(
+            severity=score_result["severity"],
+            score=score_result["score"],
+            pothole_count=score_result["counts"]["pothole"],
+            crack_count=score_result["counts"]["crack"],
+            lane_fade_count=0,  # Not trained
+            patch_count=0,  # Not trained
+            damage_ratio=score_result["damage_ratio"],
+        )
+        
         # Create analysis result
         analysis = AnalysisResult(
             image_id=image.id,
             score=score_result["score"],
             pothole_count=score_result["counts"]["pothole"],
             crack_count=score_result["counts"]["crack"],
-            lane_fade_count=score_result["counts"]["lane_fade"],
-            patch_count=score_result["counts"]["patch"],
+            lane_fade_count=0,  # Not trained
+            patch_count=0,  # Not trained
             severity=score_result["severity"],
             recommendations=[{"title": r.title, "reason": r.reason} for r in recommendations],
+            impact=impact,
             model_version="yolov8n-roads-v0",
         )
         db.add(analysis)
@@ -195,6 +240,16 @@ async def analyze_streetview(
             for d in detections
         ]
         
+        # Build impact schema if present
+        impact_schema = None
+        if analysis.impact:
+            impact_schema = ImpactSchema(
+                traffic_disruption=analysis.impact["traffic_disruption"],
+                lane_closure_risk=analysis.impact["lane_closure_risk"],
+                safety_risk=analysis.impact["safety_risk"],
+                notes=[ImpactNoteSchema(**note) for note in analysis.impact["notes"]],
+            )
+        
         analysis_response = AnalysisResponse(
             score=analysis.score,
             severity=analysis.severity,
@@ -205,6 +260,7 @@ async def analyze_streetview(
                 "patch": analysis.patch_count,
             },
             recommendations=[RecommendationSchema(**r) for r in analysis.recommendations],
+            impact=impact_schema,
             model_version=analysis.model_version or "unknown",
         )
         

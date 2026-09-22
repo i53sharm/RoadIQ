@@ -9,6 +9,16 @@ A full-stack application for analyzing road conditions using ML inference. Uploa
 - **Frontend**: React + TypeScript + Vite + TanStack Query + React Router
 - **Maps**: Google Maps API (optional)
 
+## 📖 Documentation
+
+All documentation is organized in the [`docs/`](docs/) directory:
+
+- **[Getting Started](docs/setup/START_HERE.md)** - New to the project? Start here!
+- **[Quick Start Guide](docs/setup/QUICK_START.md)** - Fast setup instructions
+- **[Local Development Setup](docs/setup/SETUP_LOCAL.md)** - Detailed setup guide
+- **[Training Guide](docs/training/TRAINING_QUICK_START.md)** - ML model training
+- **[Full Documentation Index](docs/README.md)** - Complete documentation index
+
 ## Quick Start
 
 ### Prerequisites

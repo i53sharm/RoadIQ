@@ -1,5 +1,5 @@
 import os
-from typing import List, Dict, Optional
+from typing import List, Dict, Optional, Tuple
 from pathlib import Path
 from PIL import Image
 import numpy as np
@@ -37,7 +37,7 @@ class InferenceService:
         # Add more mappings as needed
     }
 
-    STANDARD_LABELS = {"pothole", "crack", "patch", "lane_fade"}
+    STANDARD_LABELS = {"pothole", "crack"}  # Only pothole and crack were trained
 
     def __new__(cls):
         if cls._instance is None:
@@ -60,7 +60,12 @@ class InferenceService:
             logger.info("Mock inference mode enabled - using sample detections")
             return
         
+        # Resolve model path relative to backend directory
         model_path = Path(settings.MODEL_PATH)
+        if not model_path.is_absolute():
+            # If relative, resolve from backend directory (where this file is)
+            backend_dir = Path(__file__).parent.parent.parent
+            model_path = (backend_dir / model_path).resolve()
         
         if not model_path.exists():
             self._model_error = f"Model not found at {model_path}. Please download or train a YOLOv8 model and place it at this path."
@@ -106,59 +111,192 @@ class InferenceService:
             return self._get_mock_detections(image_path)
 
         try:
-            # Run inference
+            # Image size + RGB array for geometric / pavement filters
+            try:
+                with Image.open(image_path) as img:
+                    rgb = img.convert("RGB")
+                    img_w, img_h = rgb.size
+                    img_arr = np.asarray(rgb)
+            except Exception:
+                img_w, img_h = 640, 640
+                img_arr = None
+
+            # Run YOLO with a low floor, then apply per-class + spatial filters.
+            predict_floor = min(
+                settings.CONF_THRESHOLD,
+                settings.CRACK_CONF_THRESHOLD,
+                settings.POTHOLE_CONF_THRESHOLD,
+                0.2,
+            )
             results = self._model.predict(
                 image_path,
-                conf=settings.CONF_THRESHOLD,
-                verbose=False
+                conf=predict_floor,
+                verbose=False,
             )
-            
+
             detections = []
-            
+            class_thresholds = {
+                "pothole": settings.POTHOLE_CONF_THRESHOLD,
+                "crack": settings.CRACK_CONF_THRESHOLD,
+            }
+
             if results and len(results) > 0:
                 result = results[0]
-                
-                # Get boxes
+
                 if result.boxes is not None:
                     boxes = result.boxes
                     for i in range(len(boxes)):
-                        # Get box coordinates (in pixel space)
                         box = boxes.xyxy[i].cpu().numpy()
                         x1, y1, x2, y2 = float(box[0]), float(box[1]), float(box[2]), float(box[3])
-                        
-                        # Get confidence
                         conf = float(boxes.conf[i].cpu().numpy())
-                        
-                        # Get class label
                         cls_id = int(boxes.cls[i].cpu().numpy())
-                        label_raw = result.names[cls_id] if hasattr(result, 'names') else f"class_{cls_id}"
-                        
-                        # Map to standard label
+                        label_raw = result.names[cls_id] if hasattr(result, "names") else f"class_{cls_id}"
                         label = self._map_label(label_raw)
-                        
-                        # Only include if it's one of our standard labels
-                        if label in self.STANDARD_LABELS:
-                            detections.append(Detection(label, conf, x1, y1, x2, y2))
-            
-            logger.info(f"Inference completed: {len(detections)} detections found")
+
+                        if label not in self.STANDARD_LABELS:
+                            continue
+
+                        threshold = class_thresholds.get(label, settings.CONF_THRESHOLD)
+                        if conf < threshold:
+                            logger.info(
+                                f"Filtered out {label} conf={conf:.3f} "
+                                f"(below {label} threshold {threshold:.2f})"
+                            )
+                            continue
+
+                        det = Detection(label, conf, x1, y1, x2, y2)
+                        keep, reason = self._passes_road_filters(det, img_w, img_h, img_arr)
+                        if keep:
+                            detections.append(det)
+                            logger.info(
+                                f"Detection: {label} conf={conf:.3f} "
+                                f"at [{x1:.1f}, {y1:.1f}, {x2:.1f}, {y2:.1f}]"
+                            )
+                        else:
+                            logger.info(
+                                f"Filtered out {label} conf={conf:.3f} "
+                                f"at [{x1:.1f}, {y1:.1f}, {x2:.1f}, {y2:.1f}] ({reason})"
+                            )
+
+            if detections:
+                conf_scores = [d.confidence for d in detections]
+                logger.info(
+                    f"Inference completed: {len(detections)} detections "
+                    f"(confidences: {[f'{c:.3f}' for c in conf_scores]})"
+                )
+            else:
+                logger.info("Inference completed: 0 detections after filters")
             return detections
-            
+
         except Exception as e:
             logger.error(f"Inference error: {str(e)}")
             raise RuntimeError(f"Inference failed: {str(e)}")
-    
+
+    def _passes_road_filters(
+        self,
+        det: Detection,
+        img_w: int,
+        img_h: int,
+        img_arr: Optional[np.ndarray] = None,
+    ) -> Tuple[bool, str]:
+        """
+        Drop common Street View false positives:
+        - Vehicles / foliage / sky (above road ROI)
+        - Side yards / flower beds (outside center corridor)
+        - Non-pavement colors (grass, flowers)
+        - Huge boxes / tiny watermarks
+        """
+        if img_w <= 0 or img_h <= 0:
+            return True, ""
+
+        box_w = max(0.0, det.x2 - det.x1)
+        box_h = max(0.0, det.y2 - det.y1)
+        box_area = box_w * box_h
+        img_area = float(img_w * img_h)
+        area_ratio = box_area / img_area
+
+        cx = (det.x1 + det.x2) / 2.0
+        cy = (det.y1 + det.y2) / 2.0
+
+        # Road surface is typically the lower-center portion of Street View frames
+        if cy < settings.ROAD_ROI_TOP * img_h:
+            return False, f"above road ROI (cy={cy / img_h:.2f})"
+
+        # Keep detections on the roadway corridor (reject curb lawns / flower beds)
+        left = settings.ROAD_ROI_LEFT * img_w
+        right = settings.ROAD_ROI_RIGHT * img_w
+        if cx < left or cx > right:
+            return False, f"outside road corridor (cx={cx / img_w:.2f})"
+
+        if area_ratio > settings.MAX_BOX_AREA_RATIO:
+            return False, f"box too large ({area_ratio:.2%} of image)"
+
+        if area_ratio < settings.MIN_BOX_AREA_RATIO:
+            return False, f"box too small ({area_ratio:.2%} of image)"
+
+        # Google Street View watermark sits in the bottom-right corner
+        if cy > 0.88 * img_h and cx > 0.75 * img_w:
+            return False, "watermark corner"
+
+        # Extremely tall/wide boxes are rarely pavement defects
+        if box_h > 0 and box_w / box_h > 8:
+            return False, "extreme aspect ratio"
+        if box_w > 0 and box_h / box_w > 8:
+            return False, "extreme aspect ratio"
+
+        if img_arr is not None:
+            pavement_ok, color_reason = self._looks_like_pavement(det, img_arr)
+            if not pavement_ok:
+                return False, color_reason
+
+        return True, ""
+
+    def _looks_like_pavement(
+        self, det: Detection, img_arr: np.ndarray
+    ) -> Tuple[bool, str]:
+        """Reject colorful vegetation / flower beds mistaken for damage."""
+        h, w = img_arr.shape[:2]
+        x1 = max(0, min(w - 1, int(det.x1)))
+        y1 = max(0, min(h - 1, int(det.y1)))
+        x2 = max(0, min(w, int(det.x2)))
+        y2 = max(0, min(h, int(det.y2)))
+        if x2 <= x1 + 1 or y2 <= y1 + 1:
+            return False, "empty crop"
+
+        crop = img_arr[y1:y2, x1:x2].astype(np.float32)
+        if crop.size == 0:
+            return False, "empty crop"
+
+        r, g, b = crop[:, :, 0], crop[:, :, 1], crop[:, :, 2]
+        mx = np.maximum(np.maximum(r, g), b)
+        mn = np.minimum(np.minimum(r, g), b)
+        sat = np.divide(mx - mn, mx, out=np.zeros_like(mx), where=mx > 1e-3)
+        mean_sat = float(sat.mean())
+
+        # Bright flowers / painted objects
+        if mean_sat > 0.32:
+            return False, f"too colorful for asphalt (sat={mean_sat:.2f})"
+
+        # Grass / foliage dominance
+        green_dom = float(((g > r * 1.08) & (g > b * 1.05)).mean())
+        if green_dom > 0.35:
+            return False, f"vegetation-like colors (green={green_dom:.2f})"
+
+        # Strong red flower beds
+        red_dom = float(((r > g * 1.15) & (r > b * 1.15)).mean())
+        if red_dom > 0.25:
+            return False, f"flower-like colors (red={red_dom:.2f})"
+
+        return True, ""
+
     def _get_mock_detections(self, image_path: str) -> List[Detection]:
         """Generate mock detections for testing when model is not available."""
-        from PIL import Image
-        
-        # Get image dimensions
         try:
             img = Image.open(image_path)
             width, height = img.size
-        except:
+        except Exception:
             width, height = 640, 480
-        
-        # Generate sample detections (simulating a pothole in the center)
+
         detections = [
             Detection(
                 label="pothole",
@@ -177,20 +315,17 @@ class InferenceService:
                 y2=height * 0.8,
             ),
         ]
-        
+
         logger.info(f"Mock inference: {len(detections)} sample detections generated")
         return detections
 
     def _map_label(self, raw_label: str) -> str:
         """Map raw model label to standard label."""
-        # Normalize label
         label_lower = raw_label.lower().strip()
-        
-        # Check direct mapping
+
         if label_lower in self.LABEL_MAP:
             return self.LABEL_MAP[label_lower]
-        
-        # Check if it contains keywords
+
         if "pothole" in label_lower:
             return "pothole"
         elif "crack" in label_lower:
@@ -199,6 +334,5 @@ class InferenceService:
             return "patch"
         elif "lane" in label_lower and ("fade" in label_lower or "marking" in label_lower):
             return "lane_fade"
-        
-        # Default: return as-is (will be filtered out if not in STANDARD_LABELS)
+
         return label_lower
